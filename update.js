@@ -54,11 +54,10 @@ async function shopify() {
   };
   const LI = 'lineItems(first:20){nodes{title variant{id} product{handle title}}}';
   const CUST = 'customer{firstName lastName defaultPhoneNumber{phoneNumber} defaultEmailAddress{emailAddress}}';
-  const since = new Date(Date.now() - 59 * 864e5).toISOString().slice(0, 10);
   const orders = [];
   let after = null;
   do {
-    const d = await gql(`query($a:String,$q:String){orders(first:100,after:$a,query:$q,sortKey:CREATED_AT,reverse:true){pageInfo{hasNextPage endCursor}nodes{name createdAt cancelledAt email phone ${CUST} shippingAddress{firstName lastName phone} billingAddress{phone} fulfillments(first:5){createdAt} ${LI}}}}`, { a: after, q: `created_at:>=${since}` });
+    const d = await gql(`query($a:String,$q:String){orders(first:100,after:$a,query:$q,sortKey:CREATED_AT,reverse:true){pageInfo{hasNextPage endCursor}nodes{name createdAt cancelledAt email phone ${CUST} shippingAddress{firstName lastName phone} billingAddress{phone} fulfillments(first:5){createdAt} ${LI}}}}`, { a: after, q: null });
     orders.push(...d.orders.nodes);
     after = d.orders.pageInfo.hasNextPage ? d.orders.pageInfo.endCursor : null;
   } while (after);
@@ -102,7 +101,7 @@ function merge(data, s) {
     const email = o.email || (c.defaultEmailAddress && c.defaultEmailAddress.emailAddress) || null;
     const name = fullName(o.shippingAddress, c) || 'عميل';
     if (skip(phone, email, name)) continue;
-    data.orders.push({ order: o.name, name, phone, email, items: itemsOf(o.lineItems, data.products), created: cairo(o.createdAt), fulfilled: ful });
+    data.orders.push({ order: o.name, name, phone, email, items: itemsOf(o.lineItems, data.products), created: cairo(o.createdAt), fulfilled: ful, ...(Date.now() - new Date(o.createdAt) > 59 * 864e5 ? { old: true } : {}) });
     added++;
   }
   const cutoff = Date.now() - 45 * 864e5;
