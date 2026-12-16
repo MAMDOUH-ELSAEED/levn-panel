@@ -408,12 +408,18 @@ const TYPES={
  reorder:{l:'إعادة شراء',c:'#c2670a',d:'بعد الشحن بشهر'},
  routine:{l:'تكملة الروتين',c:'#0e7490',d:'بعد الشحن بشهرين'},
  cart1:{l:'سلة متروكة',c:'#dc2626',d:'تاني يوم'},
- cart2:{l:'تذكير السلة',c:'#dc2626',d:'بعد 3 أيام'}
+ cart2:{l:'تذكير السلة',c:'#dc2626',d:'بعد 3 أيام'},
+ offer:{l:'عرض لعميل محتمل',c:'#db2777',d:'أول ما يتضاف · برابط الموقع'},
+ ofollow:{l:'متابعة العرض',c:'#a855f7',d:'بعد العرض بـ3 أيام'}
 };
-const GROUP={followup:'followup',confirm:'confirm',review:'review',reorder:'reorder',routine:'reorder',cart1:'cart',cart2:'cart'};
-const GL={followup:'متابعة',confirm:'تأكيد',review:'تقييم',reorder:'إعادة شراء',cart:'سلات'};
-const GC={followup:'#7c3aed',confirm:'#15803d',review:'#2580c3',reorder:'#c2670a',cart:'#dc2626'};
+const GROUP={followup:'followup',confirm:'confirm',review:'review',reorder:'reorder',routine:'reorder',cart1:'cart',cart2:'cart',offer:'offer',ofollow:'offer'};
+const GL={followup:'متابعة',confirm:'تأكيد',review:'تقييم',reorder:'إعادة شراء',cart:'سلات',offer:'عروض'};
+const GC={followup:'#7c3aed',confirm:'#15803d',review:'#2580c3',reorder:'#c2670a',cart:'#dc2626',offer:'#db2777'};
 const DEF={
+ ofollow:["أهلًا {name} 🤍 ليفن Lev`N معاك تاني.\nحبيت أفكّرك إن عرض «أي 2 والتالت هدية» لسه شغال، والدفع عند الاستلام. لو محتار تبدأ بإيه، قولّي نوع بشرتك وأنا أرشحلك:\n{home}",
+  "أهلًا {name} 🤍\nلو لسه ماشفتش منتجات ليفن Lev`N، دي فرصة: العرض شغال (أي 2 والتالت هدية) والتوصيل لكل المحافظات والدفع عند الاستلام.\n{home}"],
+ offer:["أهلًا {name} 🤍 معاك ليفن Lev`N للعناية بالبشرة والجسم.\nعندنا سيرومات للبشرة (نياسيناميد، هيالورونيك، ساليسيليك) وبودي بتر للجسم، ومجموعات جاهزة بسعر أوفر.\nالعرض شغال دلوقتي: اشتري أي 2 والتالت هدية، والدفع عند الاستلام لكل المحافظات.\nشوف كل المنتجات والعروض من هنا:\n{home}\nولو محتاج ترشيح يناسب بشرتك، ابعتلي هنا وأنا أساعدك.",
+  "أهلًا {name} 🤍 أنا من ليفن Lev`N.\nحبيت أعرّفك على منتجاتنا للعناية بالبشرة والجسم، وعندنا عرض دلوقتي: أي 2 والتالت هدية + الدفع عند الاستلام.\nكل المنتجات والمجموعات هنا:\n{home}\nقولّي نوع بشرتك وأنا أرشحلك الأنسب."],
  followup:["أهلًا {name} 🤍 معاك ليفن Lev`N.\nحبيت أطمّن لو عندك أي سؤال عن {product}. لو حابب نأكد الطلب، ابعتلي الاسم والعنوان ورقم التليفون والطلب يوصلك والدفع عند الاستلام.",
   "أهلًا {name} 🤍 ليفن Lev`N معاك.\nلسه {product} متاح ليك، والعرض شغال: اشتري أي 2 والتالت هدية. تحب أجهزلك الطلب؟"],
  confirm:["أهلًا {name} 🤍 معاك ليفن Lev`N.\nاستلمنا طلبك ({product}) وجاري تجهيزه. هنبلغك أول ما يتشحن، ولو عندك أي تعديل رد علينا هنا.",
@@ -449,16 +455,18 @@ const COLORS=['#2580c3','#7c3aed','#0e7490','#c2410c','#be185d','#4d7c0f','#1d4e
 const av=(k,n)=>{const c=COLORS[hash(k)%COLORS.length];return`<span class="av" aria-hidden="true" style="background:color-mix(in srgb,${c} 14%,transparent);color:${c}">${esc((n||'?').trim().charAt(0).toUpperCase())}</span>`};
 const pill=(c,l)=>`<span class="pill" style="--c:${c}">${l}</span>`;
 function prodText(items){const n=items.map(k=>P[k]?P[k].name:k);return n.length<=2?n.join(' و'):n.slice(0,2).join(' و')+' و'+(n.length-2)+' كمان'}
+const HOME='https://lev-n.com';
 const prodUrl=items=>items.length===1&&P[items[0]]?P[items[0]].url:'https://lev-n.com/collections/skin-care';
 const cartLink=items=>{const v=items.filter(k=>P[k]&&P[k].variant).map(k=>P[k].variant+':1');return v.length?'https://lev-n.com/cart/'+v.join(','):'https://lev-n.com/collections/skin-care'};
 /* tasks */
-const ALL=()=>[...DATA.orders.map(o=>{const ov=S.ost[o.order];let st=o.fulfilled?'shipped':'agreed',f=o.fulfilled;if(ov){st=ov.stage;if(st==='shipped'&&!f)f=ov.at}return{...o,fulfilled:f,src:'store',stage:st}}),...S.manual.map(o=>({...o,src:'chat'}))];
+const ALL=()=>{const st=[...DATA.orders.map(o=>{const ov=S.ost[o.order];let st=o.fulfilled?'shipped':'agreed',f=o.fulfilled;if(ov){st=ov.stage;if(st==='shipped'&&!f)f=ov.at}return{...o,fulfilled:f,src:'store',stage:st}})],buy={};st.forEach(o=>{if(o.stage==='cancelled')return;const k=ckey(o);if(!buy[k]||o.created>buy[k])buy[k]=o.created});return[...st,...S.manual.map(o=>{const x={...o,src:'chat'},b=buy[ckey(o)];if((o.stage==='prospect'||o.stage==='lead')&&b&&b>=o.created){x.stage='won';x.wonAt=b}else if(o.stage==='prospect'&&S.done['offer|'+o.order]){x.stage='contacted';x.sentAt=S.done['offer|'+o.order]}return x})]};
 function build(){
  const T=[],A=ALL(),ordAt={};
- for(const o of A){if(o.stage==='lead'||o.stage==='lost'||o.stage==='cancelled')continue;const k=ckey(o);if(!ordAt[k]||o.created>ordAt[k])ordAt[k]=o.created}
+ for(const o of A){if(o.stage==='lead'||o.stage==='prospect'||o.stage==='contacted'||o.stage==='won'||o.stage==='lost'||o.stage==='cancelled')continue;const k=ckey(o);if(!ordAt[k]||o.created>ordAt[k])ordAt[k]=o.created}
  for(const o of A){
-  if(o.stage==='lost'||o.stage==='cancelled')continue;
+  if(o.stage==='lost'||o.stage==='cancelled'||o.stage==='won')continue;
   const base={cust:o.name,phone:o.phone,email:o.email,items:o.items,order:o.order,ck:ckey(o),src:o.src,stage:o.stage,cart_url:''};
+  if(o.stage==='prospect'||o.stage==='contacted'){T.push({...base,id:'offer|'+o.order,type:'offer',due:o.created});if(o.stage==='contacted')T.push({...base,id:'ofollow|'+o.order,type:'ofollow',due:addDays(o.sentAt,3)});continue}
   if(o.stage==='lead'){T.push({...base,id:'followup|'+o.order,type:'followup',due:addDays(o.created,1)});continue}
   if(o.stage==='agreed'||!o.fulfilled){T.push({...base,id:'confirm|'+o.order,type:'confirm',due:o.agreedAt||o.created});continue}
   [['review',5],['reorder',30],['routine',60]].forEach(([ty,off])=>{
@@ -474,7 +482,7 @@ function build(){
 }
 let TASKS=build();
 const vi=t=>{const v=variants(t.type),i=S.var[t.id];return(i!=null?i:hash(t.id))%v.length};
-const msg=(t,txt)=>(txt??S.cmsg[t.id]??variants(t.type)[vi(t)]).replace(/{name}/g,first(t.cust)).replace(/{product}/g,prodText(t.items)).replace(/{url}/g,prodUrl(t.items)).replace(/{cart_link}/g,cartLink(t.items)).replace(/{cart_url}/g,t.cart_url||'');
+const msg=(t,txt)=>(txt??S.cmsg[t.id]??variants(t.type)[vi(t)]).replace(/{name}/g,/^عميل \S+$/.test(t.cust||'')?'':first(t.cust)).replace(/ {2,}/g,' ').replace(/{product}/g,prodText(t.items)).replace(/{url}/g,prodUrl(t.items)).replace(/{cart_link}/g,cartLink(t.items)).replace(/{cart_url}/g,t.cart_url||'').replace(/{home}/g,HOME);
 const waLink=(t,body)=>{const w=wa(t.phone);return w?`https://wa.me/${w}?text=${encodeURIComponent(body??msg(t))}`:''};
 const mailLink=(t,body)=>t.email?`mailto:${t.email}?subject=${encodeURIComponent('من ليفن Lev`N')}&body=${encodeURIComponent(body??msg(t))}`:'';
 const LATE=7;
@@ -534,7 +542,7 @@ function sendBtn(t,mini){const s=state(t),act=s!=='done'&&s!=='skip',m2=mini?' m
  if(w)return`<a class="send${m2}" href="${w}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();markSent('${jsq(t.id)}')" aria-label="ابعت واتساب لـ ${esc(t.cust)}">${IC.wa}<span>ابعت</span></a>`;
  if(m)return`<a class="send mail${m2}" href="${m}" onclick="event.stopPropagation();markSent('${jsq(t.id)}')" aria-label="ابعت إيميل لـ ${esc(t.cust)}">${IC.mail}<span>إيميل</span></a>`;
  return`<span class="send none${m2}">${IC.x}<span>مفيش رقم</span></span>`}
-const STHINT={lead:'متابعة بكرة',agreed:'رسالة تأكيد',shipped:'تقييم وإعادة شراء',lost:'يوقف الرسايل',cancelled:'يوقف الرسايل'};
+const STHINT={prospect:'رسالة عروض',lead:'متابعة بكرة',agreed:'رسالة تأكيد',shipped:'تقييم وإعادة شراء',lost:'يوقف الرسايل',cancelled:'يوقف الرسايل'};
 const stBtn=(id,s)=>`<button type="button" class="stb" style="--c:${STAGES[s][1]}" onclick="event.stopPropagation();stMenu(this,'${jsq(id)}')" aria-haspopup="menu" title="غيّر الحالة"><span class="d"></span>${STAGES[s][0]}${IC.down}</button>`;
 let selMode=false;const sel=new Set();
 function row(t){
@@ -554,14 +562,14 @@ function row(t){
  </div>`:''}</div></div>`}
 function editMsg(id,el){const t=TASKS.find(x=>x.id===id);if(!t)return;if(el.value===msg(t,variants(t.type)[vi(t)]))delete S.cmsg[id];else S.cmsg[id]=el.value;save();
  const box=el.closest('.row')||el.closest('.mc'),e=box&&box.querySelector('.eb');if(e)e.hidden=S.cmsg[id]==null;const a=box&&box.querySelector('.rw a.send');if(a)a.href=a.classList.contains('mail')?mailLink(t):waLink(t)}
-function generalize(t,txt){for(const[a,b]of[[t.cart_url,'{cart_url}'],[cartLink(t.items),'{cart_link}'],[prodUrl(t.items),'{url}'],[prodText(t.items),'{product}']])if(a&&a.length>3)txt=txt.split(a).join(b);const n=first(t.cust);if(n.length>1)txt=txt.replace(n,'{name}');return txt}
+function generalize(t,txt){for(const[a,b]of[[t.cart_url,'{cart_url}'],[HOME+'/','{home}'],[cartLink(t.items),'{cart_link}'],[prodUrl(t.items),'{url}'],[prodText(t.items),'{product}']])if(a&&a.length>3)txt=txt.split(a).join(b);const n=first(t.cust);if(n.length>1)txt=txt.replace(n,'{name}');return txt}
 function saveAsTpl(id){const t=TASKS.find(x=>x.id===id),txt=S.cmsg[id];if(!t||txt==null)return;const k=t.type,i=vi(t),prev=S.tpl[k]?[...S.tpl[k]]:null;ensureTpl(k);S.tpl[k][i]=generalize(t,txt);delete S.cmsg[id];save();refresh();if(document.getElementById('sendm').classList.contains('on'))drawSend();
  toast(`اتحفظت لكل رسايل «${TYPES[k].l}»`,()=>{if(prev)S.tpl[k]=prev;else delete S.tpl[k];S.cmsg[id]=txt;save();refresh()})}
 function resetMsg(id){delete S.cmsg[id];save();refresh();if(document.getElementById('sendm').classList.contains('on'))drawSend()}
 /* status menu */
 let menuBtn=null;
 function orderById(id){return ALL().find(o=>o.order===id)}
-function stOpts(o){if(o.src==='chat')return['lead','agreed','shipped','lost','cancelled'];const raw=DATA.orders.find(x=>x.order===o.order);return raw&&raw.fulfilled?['shipped','cancelled']:['agreed','shipped','cancelled']}
+function stOpts(o){if(o.src==='chat')return['prospect','lead','agreed','shipped','lost','cancelled'];const raw=DATA.orders.find(x=>x.order===o.order);return raw&&raw.fulfilled?['shipped','cancelled']:['agreed','shipped','cancelled']}
 function showMenu(btn,html){const m=document.getElementById('menu');m.innerHTML=html;m.classList.add('on');const r=btn.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight;let x=r.right-w,y=r.bottom+6;if(x<8)x=8;if(x+w>innerWidth-8)x=innerWidth-8-w;if(y+h>innerHeight-8)y=Math.max(8,r.top-h-6);m.style.left=x+'px';m.style.top=y+'px';menuBtn=btn;setTimeout(()=>{const b=m.querySelector('button.cur')||m.querySelector('button');b&&b.focus({preventScroll:true})},20)}
 function hideMenu(){const m=document.getElementById('menu');if(m&&m.classList.contains('on')){m.classList.remove('on');menuBtn=null}}
 function stMenu(btn,id){if(menuBtn===btn){hideMenu();return}const o=orderById(id);if(!o)return;
@@ -569,7 +577,7 @@ function stMenu(btn,id){if(menuBtn===btn){hideMenu();return}const o=orderById(id
 const drOpen=()=>document.getElementById('dr').classList.contains('on');
 function setOrderStage(id,s){const o0=orderById(id);if(!o0||o0.stage===s)return;const i=S.manual.findIndex(o=>o.order===id),prev=JSON.stringify(i>=0?S.manual[i]:(S.ost[id]||null));
  if(i>=0){const o=S.manual[i];o.stage=s;
-  if(s==='lead'){o.fulfilled=null;delete o.agreedAt}
+  if(s==='lead'||s==='prospect'){o.fulfilled=null;delete o.agreedAt}
   if(s==='agreed'){o.agreedAt=o.agreedAt||today();o.fulfilled=null}
   if(s==='shipped'){o.agreedAt=o.agreedAt||o.created;o.fulfilled=o.fulfilled||today()}}
  else{const raw=DATA.orders.find(x=>x.order===id),nat=raw.fulfilled?'shipped':'agreed';if(s===nat)delete S.ost[id];else S.ost[id]={stage:s,at:today()}}
@@ -595,16 +603,16 @@ function upRes(){const U=TASKS.filter(t=>state(t)==='soon'&&pass(t)).sort((a,b)=
  const by={};U.forEach(t=>(by[t.due]=by[t.due]||[]).push(t));
  return Object.keys(by).map(d=>`<div class="day-h"><span>${rel(d)}</span><span>· ${fmtL(d)}</span><span class="num">(${by[d].length})</span></div><div class="list">${by[d].map(row).join('')}</div>`).join('')}
 /* CUSTOMERS */
-const STAGES={lead:['سأل','#7c3aed'],agreed:['اتأكد','#15803d'],shipped:['اتشحن','#2580c3'],lost:['مش مهتم','#6b7280'],cancelled:['اتلغى','#b91c1c'],cart:['سلة متروكة','#dc2626']};
+const STAGES={prospect:['محتمل','#db2777'],contacted:['متابعة','#a855f7'],won:['اشترى من الموقع','#0f766e'],lead:['سأل','#7c3aed'],agreed:['اتأكد','#15803d'],shipped:['اتشحن','#2580c3'],lost:['مش مهتم','#6b7280'],cancelled:['اتلغى','#b91c1c'],cart:['سلة متروكة','#dc2626']};
 let CL=null;
 function custList(){if(CL)return CL;const M=new Map();
  const get=(k,x)=>M.get(k)||{k,name:x.name,phone:x.phone,email:x.email,orders:[],carts:[],items:new Set(),last:'',src:new Set()};
  for(const o of ALL()){const k=ckey(o),c=get(k,o);c.orders.push(o);o.items.forEach(i=>c.items.add(i));c.phone=c.phone||o.phone;c.email=c.email||o.email;c.src.add(o.src);const d=o.fulfilled||o.agreedAt||o.created;if(d>c.last)c.last=d;M.set(k,c)}
  for(const x of DATA.carts){const k=ckey(x),c=get(k,x);c.carts.push(x);x.items.forEach(i=>c.items.add(i));c.phone=c.phone||x.phone;c.email=c.email||x.email;if(x.date>c.last)c.last=x.date;M.set(k,c)}
- const L=[...M.values()];L.forEach(c=>{const os=[...c.orders].sort((a,b)=>(b.agreedAt||b.created).localeCompare(a.agreedAt||a.created));c.lo=os.find(o=>o.stage==='lead'||o.stage==='agreed')||os[0]||null;c.stage=c.lo?c.lo.stage:'cart'});
+ const L=[...M.values()];L.forEach(c=>{const os=[...c.orders].sort((a,b)=>(b.agreedAt||b.created).localeCompare(a.agreedAt||a.created));c.lo=os.find(o=>o.stage==='prospect'||o.stage==='contacted'||o.stage==='lead'||o.stage==='agreed')||os[0]||null;c.stage=c.lo?c.lo.stage:'cart'});
  return CL=L.sort((a,b)=>b.last.localeCompare(a.last))}
 function vCust(){const L=custList(),sc={};L.forEach(c=>sc[c.stage]=(sc[c.stage]||0)+1);
- return`<div class="ph"><div><h1>العملاء</h1><p>كل اللي اشترى أو سأل أو ساب سلة. دوس على أي عميل تشوف طلباته ورسايله وتغيّر حالته.</p></div><button type="button" class="btn pri" onclick="openAdd()">${IC.plus} عميل جديد</button></div>
+ return`<div class="ph"><div><h1>العملاء</h1><p>كل اللي اشترى أو سأل أو ساب سلة. دوس على أي عميل تشوف طلباته ورسايله وتغيّر حالته.</p></div><div class="acts"><button type="button" class="btn" onclick="openImport()">${IC.plus} استيراد أرقام</button><button type="button" class="btn pri" onclick="openAdd()">${IC.plus} عميل جديد</button></div></div>
  <div class="tb"><div class="chips" role="group" aria-label="الحالة"><button type="button" class="chip ${!cstage?'on':''}" aria-pressed="${!cstage}" onclick="cstage='';render()">الكل <span class="n num">${L.length}</span></button>${Object.keys(STAGES).filter(k=>sc[k]).map(k=>`<button type="button" class="chip ${cstage===k?'on':''}" aria-pressed="${cstage===k}" onclick="cstage=cstage==='${k}'?'':'${k}';render()"><span class="d" style="background:${STAGES[k][1]}"></span>${STAGES[k][0]} <span class="n num">${sc[k]}</span></button>`).join('')}</div>${srch('بحث بالاسم أو الرقم')}</div><div id="res">${custRes()}</div>`}
 function nextMsg(k){return TASKS.filter(t=>t.ck===k&&['today','late','soon'].includes(state(t))).sort((a,b)=>a.due.localeCompare(b.due))[0]}
 function custRes(){const L=custList().filter(c=>(!cstage||c.stage===cstage)&&(!q||(c.name+' '+(c.phone||'')+' '+(c.email||'')).toLowerCase().includes(q)));
@@ -628,16 +636,33 @@ function delManual(i){const o=S.manual[i];if(i<0||!o||!confirm('حذف طلب '+
 function sync(){TASKS=build();CL=null;render()}
 /* add modal */
 const SRCS=['واتساب','انستجرام','فيسبوك','تيك توك','تليفون','أخرى'];
+function openImport(){if(!document.getElementById('addm').classList.contains('on'))lastFocus=document.activeElement;closeAll(true);const m=document.getElementById('addm'),src=LS.getItem('lvcrm_src')||'واتساب';
+ m.innerHTML=`<form class="mc" id="imf" novalidate onsubmit="event.preventDefault();doImport()"><div class="mc-h"><h2>استيراد عملاء محتملين</h2><span style="flex:1"></span><button type="button" class="ib" onclick="closeAll()" aria-label="إغلاق">${IC.x}</button></div>
+ <div class="mc-b"><div class="fg"><div class="fl full"><label for="im_t">الزق الأرقام <span style="font-weight:500;color:var(--mute)">(كل رقم في سطر، ولو معاه اسم اكتبه جنبه)</span></label><textarea class="in" id="im_t" style="min-height:11rem" dir="auto" placeholder="01012345678 منى&#10;01198765432&#10;أحمد 01234567890" oninput="imPrev()"></textarea><div class="hint" id="im_h" hidden></div></div>
+ <label class="fl">جايين منين<select class="in" id="im_src">${SRCS.map(x=>`<option ${x===src?'selected':''}>${x}</option>`).join('')}</select></label>
+ <p class="desc full" style="margin:0">هيدخلوا «عميل محتمل» ورسالة العرض بتاعتهم في النهارده. بعد ما تبعتها بيتنقلوا «متابعة» ويتبعتلهم تذكير بعد 3 أيام، ولو حد فيهم اشترى من الموقع بيتنقل لوحده.</p></div></div>
+ <div class="mc-f"><button type="button" class="btn ghost" onclick="closeAll()">إلغاء</button><span style="flex:1"></span><button type="submit" class="btn pri" id="im_b" disabled>${IC.done} ضيفهم</button></div></form>`;
+ m.classList.add('on');document.getElementById('ov').classList.add('on');document.body.style.overflow='hidden';setTimeout(()=>{const e=document.getElementById('im_t');e&&e.focus()},80)}
+function imParse(txt){CL=null;const have=new Set(custList().map(c=>c.k)),seen=new Set(),out=[];let dup=0,bad=0;
+ for(const line of nd(txt).split(/\r?\n/)){const l=line.trim();if(!l)continue;const pm=l.match(/(?:\+?20|0020)?[\s-]*0?1[0125](?:[\s-]*\d){8}/);if(!pm){bad++;continue}
+  const k=wa(pm[0].replace(/\D/g,''));if(k.length!==12){bad++;continue}if(have.has(k)||seen.has(k)){dup++;continue}seen.add(k);
+  const nm=l.replace(pm[0],'').replace(/[,،;:|\t+\-]+/g,' ').replace(/\s+/g,' ').trim();out.push({phone:'0'+k.slice(2),name:nm&&!/\d{3,}/.test(nm)?nm.slice(0,40):''})}
+ return{out,dup,bad}}
+function imPrev(){const r=imParse(document.getElementById('im_t').value),h=document.getElementById('im_h'),b=document.getElementById('im_b');h.hidden=!(r.out.length||r.dup||r.bad);
+ h.textContent='✓ '+r.out.length+' رقم جديد'+(r.dup?' · '+r.dup+' موجود قبل كده (مش هيتضاف)':'')+(r.bad?' · '+r.bad+' سطر من غير رقم صحيح':'');b.disabled=!r.out.length;b.innerHTML=IC.done+' ضيف '+r.out.length}
+function doImport(){const r=imParse(document.getElementById('im_t').value);if(!r.out.length)return;const src=document.getElementById('im_src').value||'واتساب',d=today(),t0=Date.now();LS.setItem('lvcrm_src',src);
+ r.out.forEach((x,i)=>S.manual.push({order:'chat-'+(t0+i).toString(36),name:x.name||('عميل '+wa(x.phone).slice(-4)),phone:x.phone,email:null,items:[],created:d,source:src,stage:'prospect',fulfilled:null}));
+ save();closeAll(true);sync();toast('اتضاف '+r.out.length+' عميل محتمل · رسايل العرض في النهارده')}
 function openAdd(pre){pre=pre&&typeof pre==='object'&&!(pre instanceof Event)?pre:{};if(!document.getElementById('addm').classList.contains('on'))lastFocus=document.activeElement;closeAll(true);const m=document.getElementById('addm');
  const src=pre.source||LS.getItem('lvcrm_src')||'واتساب',st=pre.stage||'agreed';
  m.innerHTML=`<form class="mc" id="af" novalidate onsubmit="event.preventDefault();addCust(event.submitter&&event.submitter.value==='next')"><div class="mc-h"><h2 id="add-t">${pre.name?'طلب جديد لـ '+esc(first(pre.name)):'عميل جديد'}</h2><span style="flex:1"></span><button type="button" class="ib" onclick="closeAll()" aria-label="إغلاق">${IC.x}</button></div>
  <div class="mc-b"><div class="fg">
- ${pre.phone||pre.email?'':`<div class="fl full"><label for="a_paste">الزق رسالة العميل <span style="font-weight:500;color:var(--mute)">(اختياري — بطلّع منها الرقم والمنتج)</span></label><textarea class="in" id="a_paste" style="min-height:4.5rem" placeholder="الزق هنا رسالته أو بياناته من واتساب…" oninput="parsePaste(this.value)"></textarea><div class="hint" id="phint" hidden></div></div>`}
+ ${pre.phone||pre.email?'':`<div class="fl full"><button type="button" class="btn sm ghost" style="justify-self:start" onclick="openImport()">عندك قايمة أرقام؟ استوردهم مرة واحدة كعملاء محتملين</button></div><div class="fl full"><label for="a_paste">الزق رسالة العميل <span style="font-weight:500;color:var(--mute)">(اختياري — بطلّع منها الرقم والمنتج)</span></label><textarea class="in" id="a_paste" style="min-height:4.5rem" placeholder="الزق هنا رسالته أو بياناته من واتساب…" oninput="parsePaste(this.value)"></textarea><div class="hint" id="phint" hidden></div></div>`}
  <label class="fl">رقم الواتساب<input class="in" id="a_p" type="tel" inputmode="tel" autocomplete="off" placeholder="01xxxxxxxxx" dir="ltr" style="text-align:end" value="${esc(pre.phone||'')}" oninput="dupCheck()"></label>
  <label class="fl">الاسم <span style="font-weight:500;color:var(--mute)">(اختياري)</span><input class="in" id="a_n" type="text" autocomplete="off" value="${esc(pre.name||'')}"></label>
  <div class="fl full" id="dup" hidden></div>
- <fieldset class="fl full" style="border:0;margin:0;padding:0;min-width:0"><legend style="padding:0;margin-bottom:var(--s2)">المنتجات *</legend><div class="pk">${Object.keys(P).map(k=>`<label><input type="checkbox" value="${k}">${esc(P[k].name)}</label>`).join('')}</div></fieldset>
- <div class="fl full"><span id="stl">الحالة</span><div class="seg" role="radiogroup" aria-labelledby="stl">${['lead','agreed','shipped'].map(s=>`<label><input type="radio" name="st" value="${s}" ${st===s?'checked':''}>${s==='lead'?'سأل بس':STAGES[s][0]}</label>`).join('')}</div></div>
+ <fieldset class="fl full" style="border:0;margin:0;padding:0;min-width:0"><legend style="padding:0;margin-bottom:var(--s2)">المنتجات <span class="desc" style="font-weight:400">(مش لازم للعميل المحتمل)</span></legend><div class="pk">${Object.keys(P).map(k=>`<label><input type="checkbox" value="${k}">${esc(P[k].name)}</label>`).join('')}</div></fieldset>
+ <div class="fl full"><span id="stl">الحالة</span><div class="seg" role="radiogroup" aria-labelledby="stl">${['prospect','lead','agreed','shipped'].map(s=>`<label><input type="radio" name="st" value="${s}" ${st===s?'checked':''}>${s==='lead'?'سأل بس':s==='prospect'?'عميل محتمل':STAGES[s][0]}</label>`).join('')}</div></div>
  <label class="fl">جه منين<select class="in" id="a_src">${SRCS.map(x=>`<option ${x===src?'selected':''}>${x}</option>`).join('')}</select></label>
  <details class="more fl" id="a_more" ${pre.email?'open':''}><summary>+ الإيميل والتاريخ</summary><div style="display:grid;gap:var(--s3)"><label class="fl">الإيميل<input class="in" id="a_e" type="email" inputmode="email" autocomplete="off" dir="ltr" style="text-align:end" value="${esc(pre.email||'')}"></label><label class="fl">التاريخ<input class="in" id="a_d" type="date" value="${today()}" max="${today()}"></label></div></details>
  </div></div><div class="mc-f"><button type="button" class="btn ghost" onclick="closeAll()">إلغاء</button><span style="flex:1"></span><button type="submit" class="btn" value="next">حفظ وضيف التاني</button><button type="submit" class="btn pri" value="one">${IC.done} حفظ</button></div></form>`;
@@ -658,11 +683,11 @@ function addCust(next){const g=id=>{const e=document.getElementById(id);return e
  if(!ph&&!em){toast('اكتب رقم الواتساب (أو الإيميل)');document.getElementById('a_p').focus();return}
  if(ph&&wa(ph).length<11){toast('رقم الواتساب ناقص');document.getElementById('a_p').focus();return}
  if(em&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){toast('الإيميل مش صحيح');document.getElementById('a_more').open=true;document.getElementById('a_e').focus();return}
- if(!items.length){toast('اختار منتج واحد على الأقل');const c=document.querySelector('#af .pk input');c&&c.focus();return}
+ if(!items.length&&st!=='prospect'){toast('اختار منتج، أو خلي الحالة «عميل محتمل»');const c=document.querySelector('#af .pk input');c&&c.focus();return}
  let d=g('a_d')||today();if(d>today())d=today();
  const src=g('a_src')||'واتساب';LS.setItem('lvcrm_src',src);
  const id='chat-'+Date.now().toString(36),name=nm||('عميل '+(ph?wa(ph).slice(-4):em.split('@')[0]));
- const o={order:id,name,phone:ph||null,email:em||null,items,created:d,source:src,stage:st,fulfilled:st==='shipped'?d:null};if(st!=='lead')o.agreedAt=d;
+ const o={order:id,name,phone:ph||null,email:em||null,items,created:d,source:src,stage:st,fulfilled:st==='shipped'?d:null};if(st!=='lead'&&st!=='prospect')o.agreedAt=d;
  S.manual.push(o);save();closeAll(true);sync();
  const n=TASKS.filter(t=>t.order===id).sort((a,b)=>a.due.localeCompare(b.due))[0];
  toast(`اتضاف ${esc(name)} · أول رسالة: ${n?TYPES[n.type].l+' '+(n.due<=today()?'النهارده':rel(n.due)):'—'}`);
@@ -697,7 +722,7 @@ function openBulk(scope){lastFocus=document.activeElement;closeAll(true);hideMen
  BS.g=grp&&gc[grp]?grp:Object.keys(gc).sort((a,b)=>gc[b]-gc[a])[0];BS.txt=null;if(!BS.g){toast('مفيش رسايل هنا');return}
  drawBulk();document.getElementById('bulkm').classList.add('on');document.getElementById('ov').classList.add('on');document.body.style.overflow='hidden'}
 function genMsg(L){const ty={};L.forEach(t=>ty[t.type]=(ty[t.type]||0)+1);const type=Object.keys(ty).sort((a,b)=>ty[b]-ty[a])[0];if(!type)return'';const same=L.every(t=>prodText(t.items)===prodText(L[0].items)),C='https://lev-n.com/collections/skin-care';
- return variants(type)[0].replace(/\{name\}\s*/g,'').replace(/{product}/g,same?prodText(L[0].items):'طلبك من ليفن').replace(/{url}/g,same?prodUrl(L[0].items):C).replace(/{cart_link}/g,same?cartLink(L[0].items):C).replace(/{cart_url}/g,'https://lev-n.com/cart')}
+ return variants(type)[0].replace(/\{name\}\s*/g,'').replace(/{product}/g,same?prodText(L[0].items):'طلبك من ليفن').replace(/{url}/g,same?prodUrl(L[0].items):C).replace(/{cart_link}/g,same?cartLink(L[0].items):C).replace(/{home}/g,HOME).replace(/{cart_url}/g,'https://lev-n.com/cart')}
 function drawBulk(){const all=bulkAll(),gc={};all.forEach(t=>{const g=GROUP[t.type];gc[g]=(gc[g]||0)+1});
  const L=bulkCur(),seen=new Set();BV=L.filter(t=>{const w=wa(t.phone);if(!w||seen.has(w))return false;seen.add(w);return true});BN=BV.map(t=>'+'+wa(t.phone));
  const mails=[...new Set(L.filter(t=>t.email).map(t=>t.email.toLowerCase()))],reach=L.filter(t=>t.phone||t.email).length,txt=BS.txt??genMsg(L);
@@ -718,26 +743,26 @@ function bulkDone(){const L=bulkCur();if(!L.length)return;L.forEach(t=>{S.done[t
 function vReports(c){
  const td=today(),mo=addDays(td,-29);
  const sent=Object.entries(S.done),sentM=sent.filter(([,d])=>d>=mo).length;
- const CLs=custList(),repeat=CLs.filter(x=>x.orders.filter(o=>o.stage!=='lead').length>1).length,custN=CLs.filter(x=>x.orders.length).length;
+ const CLs=custList(),repeat=CLs.filter(x=>x.orders.filter(o=>!['lead','prospect','contacted','won'].includes(o.stage)).length>1).length,custN=CLs.filter(x=>x.orders.length).length;
  const D=[];for(let i=13;i>=0;i--){const d=addDays(td,-i);D.push([d,sent.filter(([,x])=>x===d).length])}const mx=Math.max(1,...D.map(x=>x[1]));
  const byT={};sent.forEach(([id])=>{const t=TASKS.find(x=>x.id===id);if(t){const g=GROUP[t.type];byT[g]=(byT[g]||0)+1}});const mT=Math.max(1,...Object.values(byT));
  const bySrc={};S.manual.forEach(o=>bySrc[o.source]=(bySrc[o.source]||0)+1);const mS=Math.max(1,...Object.values(bySrc));
- const pc={};ALL().filter(o=>o.stage!=='lead').forEach(o=>o.items.forEach(k=>pc[k]=(pc[k]||0)+1));const top=Object.entries(pc).sort((a,b)=>b[1]-a[1]).slice(0,5),mP=top.length?top[0][1]:1;
+ const pc={};ALL().filter(o=>!['lead','prospect','contacted','won'].includes(o.stage)).forEach(o=>o.items.forEach(k=>pc[k]=(pc[k]||0)+1));const top=Object.entries(pc).sort((a,b)=>b[1]-a[1]).slice(0,5),mP=top.length?top[0][1]:1;
  const hist=Object.entries(S.done).map(([id,d])=>[id,d,'done']).concat(Object.entries(S.skip).map(([id,d])=>[id,d,'skip'])).sort((a,b)=>b[1].localeCompare(a[1])).slice(0,15);
  return`<div class="ph"><div><h1>التقارير</h1><p>إيه اللي اتبعت، والعملاء جايين منين، وإيه أكتر حاجة بتتباع.</p></div></div>
  <div class="kpis"><div class="kpi"><b class="num">${c.week}</b><span>رسالة اتبعت الأسبوع ده</span></div><div class="kpi"><b class="num">${sentM}</b><span>رسالة آخر 30 يوم</span></div><div class="kpi"><b class="num">${repeat}<small style="font-size:var(--fs-md);color:var(--mute)"> / ${custN}</small></b><span>عميل اشترى أكتر من مرة</span></div><div class="kpi"><b class="num">${S.manual.length}</b><span>طلب من الشات</span></div></div>
  <div class="card"><h3>الرسايل اللي اتبعت · آخر 14 يوم</h3><div class="cols" role="img" aria-label="عدد الرسايل اللي اتبعت كل يوم في آخر 14 يوم">${D.map(([d,n])=>`<div title="${fmt(d)}: ${n}"><small class="num">${n||''}</small><i class="${d===td?'t':''}" style="height:${n/mx*100}%"></i><small class="num">${+d.slice(8)}</small></div>`).join('')}</div></div>
  <div class="g2"><div class="card"><h3>حسب نوع الرسالة</h3><p class="desc">كل اللي اتبعت من الأول</p><div class="hb">${Object.keys(GL).map(k=>`<div><div class="l"><span>${GL[k]}</span><span class="num">${byT[k]||0}</span></div><div class="t"><i style="width:${(byT[k]||0)/mT*100}%;--c:${GC[k]}"></i></div></div>`).join('')}</div></div>
  <div class="card"><h3>أكتر المنتجات طلبًا</h3><p class="desc">من المتجر والشات</p><div class="hb">${top.map(([k,n])=>`<div><div class="l"><span>${esc(P[k]?P[k].name:k)}</span><span class="num">${n}</span></div><div class="t"><i style="width:${n/mP*100}%"></i></div></div>`).join('')}</div></div></div>
- ${S.manual.length?`<div class="card"><h3>عملاء الشات جايين منين</h3><div class="hb" style="margin-top:var(--s3)">${Object.entries(bySrc).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<div><div class="l"><span>${esc(k)}</span><span class="num">${n}</span></div><div class="t"><i style="width:${n/mS*100}%;--c:#7c3aed"></i></div></div>`).join('')}</div></div>`:''}
+ ${(()=>{const pr=ALL().filter(o=>o.src==='chat'&&(o.stage==='prospect'||o.stage==='contacted'||(o.stage==='won'&&S.manual.some(m=>m.order===o.order&&m.stage==='prospect'))));if(!pr.length)return'';const c=pr.filter(o=>o.stage==='contacted'||S.done['offer|'+o.order]).length,w=pr.filter(o=>o.stage==='won').length;return`<div class="card"><h3>العملاء المحتملين</h3><div class="kpis" style="margin-top:var(--s3)"><div class="kpi"><b class="num">${pr.length}</b><span>اتضافوا</span></div><div class="kpi"><b class="num">${c}</b><span>اتبعتلهم عرض</span></div><div class="kpi"><b class="num">${w}</b><span>اشتروا من الموقع</span></div><div class="kpi"><b class="num">${Math.round(w/pr.length*100)}%</b><span>نسبة الشراء</span></div></div></div>`})()}${S.manual.length?`<div class="card"><h3>عملاء الشات جايين منين</h3><div class="hb" style="margin-top:var(--s3)">${Object.entries(bySrc).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<div><div class="l"><span>${esc(k)}</span><span class="num">${n}</span></div><div class="t"><i style="width:${n/mS*100}%;--c:#7c3aed"></i></div></div>`).join('')}</div></div>`:''}
  <div class="card"><h3>السجل</h3><p class="desc">آخر اللي اتبعت أو اتخطى. تقدر ترجّع أي واحدة.</p><ul class="tl">${hist.map(([id,d,k])=>{const t=TASKS.find(x=>x.id===id);if(!t)return'';return`<li class="${k}"><span class="dt"></span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><button type="button" class="name" style="font-size:var(--fs-sm);display:inline" onclick="openCust('${jsq(t.ck)}')">${esc(t.cust)}</button> · ${TYPES[t.type].l}</span><span class="e">${k==='done'?'اتبعت':'اتخطت'} ${fmt(d)}<button type="button" class="btn sm ghost" onclick="undo('${jsq(id)}')">${IC.undo} رجّعها</button></span></li>`}).join('')||'<li>لسه مفيش</li>'}</ul></div>`}
 /* SETTINGS */
 function vSettings(){
  return`<div class="ph"><div><h1>الإعدادات</h1><p>نصوص الرسايل، والنسخ الاحتياطي، وتثبيت اللوحة على الموبايل.</p></div></div>
- <div class="card"><h3>نصوص الرسايل</h3><p class="desc">لكل نوع أكتر من صيغة، واللوحة بتبدّل بينهم عشان الرسايل ماتبقاش شبه بعض. المتغيرات: <code>{name}</code> الاسم · <code>{product}</code> المنتج · <code>{url}</code> رابط المنتج · <code>{cart_link}</code> سلة جاهزة · <code>{cart_url}</code> رابط السلة المتروكة</p>
+ <div class="card"><h3>نصوص الرسايل</h3><p class="desc">لكل نوع أكتر من صيغة، واللوحة بتبدّل بينهم عشان الرسايل ماتبقاش شبه بعض. المتغيرات: <code>{name}</code> الاسم · <code>{product}</code> المنتج · <code>{url}</code> رابط المنتج · <code>{cart_link}</code> سلة جاهزة · <code>{cart_url}</code> رابط السلة المتروكة · <code>{home}</code> الموقع</p>
  ${Object.keys(TYPES).map(k=>`<div class="tpl"><div class="tpl-h">${pill(TYPES[k].c,TYPES[k].l)}<span class="desc" style="margin:0">${TYPES[k].d}</span><span style="flex:1"></span>${S.tpl[k]?`<button type="button" class="btn sm ghost" onclick="delete S.tpl['${k}'];save();render();toast('رجعت النصوص الأصلية')">${IC.undo} الأصلي</button>`:''}<button type="button" class="btn sm" onclick="addVar('${k}')">${IC.plus} صيغة</button></div>
  ${variants(k).map((v,i)=>`<div class="var"><label class="sr" for="v-${k}-${i}">${TYPES[k].l} صيغة ${i+1}</label><textarea class="in" id="v-${k}-${i}" oninput="setVar('${k}',${i},this.value)">${esc(v)}</textarea><div class="pv" id="pv-${k}-${i}">${pvHtml(k,v)}</div>${variants(k).length>1?`<div class="vn"><button type="button" class="ib" style="width:2.25rem;height:2.25rem" onclick="delVar('${k}',${i})" aria-label="حذف الصيغة ${i+1}" title="حذف الصيغة">${IC.trash}</button></div>`:''}</div>`).join('')}</div>`).join('')}</div>
- <div class="card"><h3>نسخ احتياطي</h3><p class="desc">اللي اتبعت والملاحظات وعملاء الشات محفوظين على المتصفح ده بس. صدّر الملف لو هتنقل لجهاز تاني، وابعتهولي قبل ما تقول «حدّث».</p>
+ <div class="card"><h3>نسخ احتياطي</h3><p class="desc">${SY?'شغلك (اللي اتبعت، الحالات، الرسايل، عملاء الشات) بيتزامن بين أجهزتك لوحده. التصدير نسخة احتياطية زيادة.':'اللي اتبعت والملاحظات وعملاء الشات محفوظين على المتصفح ده بس. صدّر الملف لو هتنقل لجهاز تاني.'}</p>
  <div class="acts"><button type="button" class="btn pri" onclick="exp()">تصدير</button><button type="button" class="btn" onclick="document.getElementById('f').click()">استيراد</button><input id="f" type="file" accept=".json,application/json" hidden onchange="imp(this)"></div></div>
  <div class="card"><h3>ثبّت اللوحة على الموبايل</h3><p class="desc" style="margin:0">آيفون: افتح الرابط من Safari ← زرار المشاركة ← «إضافة إلى الشاشة الرئيسية». أندرويد: من Chrome ← القائمة ⋮ ← «تثبيت التطبيق» أو «إضافة للشاشة الرئيسية». هتفتح بأيقونة ليفن زي أي تطبيق.</p></div>
  <div class="card"><h3>البيانات</h3>${SY?`<p class="desc" id="systat" style="margin:0 0 var(--s2)">${syTxt()}</p>`:''}<p class="desc" style="margin:0">آخر تحديث من Shopify: <b class="num">${fmt(DATA.generated)}</b> · <span class="num">${DATA.orders.length}</span> طلب · <span class="num">${DATA.carts.length}</span> سلة متروكة · <span class="num">${S.manual.length}</span> طلب من الشات</p></div>`}
