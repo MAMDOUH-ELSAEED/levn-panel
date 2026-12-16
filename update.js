@@ -62,7 +62,15 @@ async function shopify() {
     after = d.orders.pageInfo.hasNextPage ? d.orders.pageInfo.endCursor : null;
   } while (after);
   const ck = await gql(`{abandonedCheckouts(first:50,sortKey:CREATED_AT,reverse:true){nodes{createdAt completedAt abandonedCheckoutUrl ${CUST} billingAddress{firstName lastName phone} shippingAddress{firstName lastName phone} ${LI}}}}`);
-  return { orders, carts: ck.abandonedCheckouts.nodes };
+  // every customer who ever bought (orders API only returns the last 60 days)
+  const buyers = [];
+  after = null;
+  do {
+    const d = await gql(`query($a:String){customers(first:100,after:$a,query:"orders_count:>0"){pageInfo{hasNextPage endCursor}nodes{firstName lastName defaultPhoneNumber{phoneNumber} defaultEmailAddress{emailAddress} defaultAddress{phone}}}}`, { a: after });
+    buyers.push(...d.customers.nodes);
+    after = d.customers.pageInfo.hasNextPage ? d.customers.pageInfo.endCursor : null;
+  } while (after);
+  return { orders, carts: ck.abandonedCheckouts.nodes, buyers };
 }
 
 function itemsOf(lineItems, products) {
@@ -117,6 +125,19 @@ function merge(data, s) {
     data.carts.push({ name, phone, email, items: itemsOf(k.lineItems, data.products), date: cairo(k.createdAt), url: k.abandonedCheckoutUrl });
     added++;
   }
+  if (s.buyers) {
+    const B = [];
+    for (const c of s.buyers) {
+      const phones = [c.defaultPhoneNumber && c.defaultPhoneNumber.phoneNumber, c.defaultAddress && c.defaultAddress.phone].map(localPhone).filter(Boolean);
+      const email = (c.defaultEmailAddress && c.defaultEmailAddress.emailAddress || '').toLowerCase() || null;
+      const name = fullName(c);
+      if (skip(phones[0], email, name) || phones.some(p => ex.phones.includes(p))) continue;
+      for (const p of new Set(phones)) B.push(p);
+      if (email) B.push(email);
+    }
+    B.sort();
+    if (JSON.stringify(B) !== JSON.stringify(data.buyers || [])) { data.buyers = B; updated++; }
+  }
   data.orders.sort((a, b) => b.created.localeCompare(a.created));
   data.carts.sort((a, b) => b.date.localeCompare(a.date));
   return { added, updated };
@@ -124,20 +145,20 @@ function merge(data, s) {
 
 (async () => {
   const data = seed ? JSON.parse(fs.readFileSync(process.argv[3], 'utf8')) : dec(fs.readFileSync('data.enc', 'utf8').trim());
-  const before = hash({ o: data.orders, c: data.carts, p: data.products });
+  const before = hash({ o: data.orders, c: data.carts, p: data.products, b: data.buyers });
   if (!data.syncKey) data.syncKey = crypto.randomBytes(32).toString('base64');
   const TOK = process.env.PANEL_SYNC_TOKEN || '', REPO = process.env.GITHUB_REPOSITORY || 'MAMDOUH-ELSAEED/levn-panel';
   let res = { added: 0, updated: 0 };
   if (!seed) res = merge(data, await shopify());
   const tpl = fs.readFileSync('panel.html', 'utf8'), login = fs.readFileSync('login_template.html', 'utf8');
   const today = cairo(new Date().toISOString());
-  const sig = hash({ o: data.orders, c: data.carts, p: data.products, t: hash(tpl + login), d: today, k: hash(TOK + data.syncKey) });
+  const sig = hash({ o: data.orders, c: data.carts, p: data.products, b: data.buyers, t: hash(tpl + login), d: today, k: hash(TOK + data.syncKey) });
   console.log(`orders ${data.orders.length} · carts ${data.carts.length} · added ${res.added} · updated ${res.updated}`);
   if (!seed && sig === data.sig && fs.existsSync('index.html')) { console.log('no change'); return; }
   data.generated = today; data.sig = sig;
   fs.writeFileSync('data.enc', enc(data) + '\n');
-  if (before === hash({ o: data.orders, c: data.carts, p: data.products }) && !seed) console.log('rebuild (template/date)');
-  const pub = { generated: data.generated, products: data.products, orders: data.orders.filter(o => !o.cancelled), carts: data.carts };
+  if (before === hash({ o: data.orders, c: data.carts, p: data.products, b: data.buyers }) && !seed) console.log('rebuild (template/date)');
+  const pub = { generated: data.generated, products: data.products, orders: data.orders.filter(o => !o.cancelled), carts: data.carts, buyers: data.buyers || [] };
   if (TOK) pub.sync = { repo: REPO, branch: 'sync', path: 'state.enc', token: TOK, key: data.syncKey };
   fs.writeFileSync('index.src.html', tpl.replace('__DATA__', () => JSON.stringify(pub)));
   const args = ['--yes', 'staticrypt@3', 'index.src.html', '-p', PW, '--short', '-d', 'out', '--salt', SALT,

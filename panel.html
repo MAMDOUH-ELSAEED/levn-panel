@@ -457,10 +457,12 @@ const av=(k,n)=>{const c=COLORS[hash(k)%COLORS.length];return`<span class="av" a
 const pill=(c,l)=>`<span class="pill" style="--c:${c}">${l}</span>`;
 function prodText(items){const n=items.map(k=>P[k]?P[k].name:k);return n.length<=2?n.join(' و'):n.slice(0,2).join(' و')+' و'+(n.length-2)+' كمان'}
 const HOME='https://lev-n.com';
+const BUYERS=new Set((DATA.buyers||[]).map(x=>x.includes('@')?x.toLowerCase():wa(x)));
+const boughtEver=o=>BUYERS.has(wa(o.phone))||(!!o.email&&BUYERS.has(o.email.toLowerCase()));
 const prodUrl=items=>items.length===1&&P[items[0]]?P[items[0]].url:'https://lev-n.com/collections/skin-care';
 const cartLink=items=>{const v=items.filter(k=>P[k]&&P[k].variant).map(k=>P[k].variant+':1');return v.length?'https://lev-n.com/cart/'+v.join(','):'https://lev-n.com/collections/skin-care'};
 /* tasks */
-const ALL=()=>{const st=[...DATA.orders.map(o=>{const ov=S.ost[o.order];let st=o.fulfilled?'shipped':'agreed',f=o.fulfilled;if(ov){st=ov.stage;if(st==='shipped'&&!f)f=ov.at}return{...o,fulfilled:f,src:'store',stage:st}})],buy={};st.forEach(o=>{if(o.stage==='cancelled')return;const k=ckey(o);if(!buy[k]||o.created>buy[k])buy[k]=o.created});return[...st,...S.manual.map(o=>{const x={...o,src:'chat'},b=buy[ckey(o)];if(b&&(o.stage==='prospect'||(o.stage==='lead'&&b>=o.created))){x.stage='won';x.wonAt=b}else if(o.stage==='prospect'&&S.done['offer|'+o.order]){x.stage='contacted';x.sentAt=S.done['offer|'+o.order]}return x})]};
+const ALL=()=>{const st=[...DATA.orders.map(o=>{const ov=S.ost[o.order];let st=o.fulfilled?'shipped':'agreed',f=o.fulfilled;if(ov){st=ov.stage;if(st==='shipped'&&!f)f=ov.at}return{...o,fulfilled:f,src:'store',stage:st}})],buy={};st.forEach(o=>{if(o.stage==='cancelled')return;const k=ckey(o);if(!buy[k]||o.created>buy[k])buy[k]=o.created});return[...st,...S.manual.map(o=>{const x={...o,src:'chat'},b=buy[ckey(o)]||(o.stage==='prospect'&&boughtEver(o)?'0000-00-00':'');if(b&&(o.stage==='prospect'||(o.stage==='lead'&&b>=o.created))){x.stage='won';x.wonAt=b}else if(o.stage==='prospect'&&S.done['offer|'+o.order]){x.stage='contacted';x.sentAt=S.done['offer|'+o.order]}return x})]};
 function build(){
  const T=[],A=ALL(),ordAt={};
  for(const o of A){if(o.stage==='lead'||o.stage==='prospect'||o.stage==='contacted'||o.stage==='won'||o.stage==='lost'||o.stage==='cancelled')continue;const k=ckey(o);if(!ordAt[k]||o.created>ordAt[k])ordAt[k]=o.created}
@@ -645,13 +647,13 @@ function openImport(){if(!document.getElementById('addm').classList.contains('on
  <p class="desc full" style="margin:0">هيدخلوا «عميل محتمل» ورسالة العرض بتاعتهم في النهارده. بعد ما تبعتها بيتنقلوا «متابعة» ويتبعتلهم تذكير بعد 3 أيام، ولو حد فيهم اشترى من الموقع بيتنقل لوحده.</p></div></div>
  <div class="mc-f"><button type="button" class="btn ghost" onclick="closeAll()">إلغاء</button><span style="flex:1"></span><button type="submit" class="btn pri" id="im_b" disabled>${IC.done} ضيفهم</button></div></form>`;
  m.classList.add('on');document.getElementById('ov').classList.add('on');document.body.style.overflow='hidden';setTimeout(()=>{const e=document.getElementById('im_t');e&&e.focus()},80)}
-function imParse(txt){CL=null;const have=new Set(custList().map(c=>c.k)),seen=new Set(),out=[];let dup=0,bad=0;
+function imParse(txt){CL=null;const have=new Set(custList().map(c=>c.k)),seen=new Set(),out=[];let dup=0,bad=0,bt=0;
  for(const line of nd(txt).split(/\r?\n/)){const l=line.trim();if(!l)continue;const pm=l.match(/(?:\+?20|0020)?[\s-]*0?1[0125](?:[\s-]*\d){8}/);if(!pm){bad++;continue}
-  const k=wa(pm[0].replace(/\D/g,''));if(k.length!==12){bad++;continue}if(have.has(k)||seen.has(k)){dup++;continue}seen.add(k);
+  const k=wa(pm[0].replace(/\D/g,''));if(k.length!==12){bad++;continue}if(BUYERS.has(k)&&!seen.has(k)){bt++;seen.add(k);continue}if(have.has(k)||seen.has(k)){dup++;continue}seen.add(k);
   const nm=l.replace(pm[0],'').replace(/[,،;:|\t+\-]+/g,' ').replace(/\s+/g,' ').trim();out.push({phone:'0'+k.slice(2),name:nm&&!/\d{3,}/.test(nm)?nm.slice(0,40):''})}
- return{out,dup,bad}}
-function imPrev(){const r=imParse(document.getElementById('im_t').value),h=document.getElementById('im_h'),b=document.getElementById('im_b');h.hidden=!(r.out.length||r.dup||r.bad);
- h.textContent='✓ '+r.out.length+' رقم جديد'+(r.dup?' · '+r.dup+' موجود قبل كده (مش هيتضاف)':'')+(r.bad?' · '+r.bad+' سطر من غير رقم صحيح':'');b.disabled=!r.out.length;b.innerHTML=IC.done+' ضيف '+r.out.length}
+ return{out,dup,bad,bt}}
+function imPrev(){const r=imParse(document.getElementById('im_t').value),h=document.getElementById('im_h'),b=document.getElementById('im_b');h.hidden=!(r.out.length||r.dup||r.bad||r.bt);
+ h.textContent='✓ '+r.out.length+' رقم جديد'+(r.bt?' · '+r.bt+' اشترى قبل كده (مش هيتضاف)':'')+(r.dup?' · '+r.dup+' موجود في اللوحة':'')+(r.bad?' · '+r.bad+' سطر من غير رقم صحيح':'');b.disabled=!r.out.length;b.innerHTML=IC.done+' ضيف '+r.out.length}
 function doImport(){const r=imParse(document.getElementById('im_t').value);if(!r.out.length)return;const src=document.getElementById('im_src').value||'واتساب',d=today(),t0=Date.now();LS.setItem('lvcrm_src',src);
  r.out.forEach((x,i)=>S.manual.push({order:'chat-'+(t0+i).toString(36),name:x.name||('عميل '+wa(x.phone).slice(-4)),phone:x.phone,email:null,items:[],created:d,source:src,stage:'prospect',fulfilled:null}));
  save();closeAll(true);sync();toast('اتضاف '+r.out.length+' عميل محتمل · رسايل العرض في النهارده')}
