@@ -328,7 +328,46 @@ function loadS(raw){const x=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:
  x.manual=Array.isArray(x.manual)?x.manual.filter(o=>o&&o.name&&Array.isArray(o.items)&&o.order&&o.created):[];
  x.manual.forEach(o=>{if(!o.stage)o.stage=o.fulfilled?'shipped':'agreed';if(!o.source){const m=/يدوي · ([^·]+)/.exec(o.order);o.source=m?m[1].trim():'أخرى'}});return x}
 let S=loadS(JSON.parse(LS.getItem(KEY)||'{}'));
-const save=()=>LS.setItem(KEY,JSON.stringify(S));
+/* ---- sync across devices (encrypted state file on GitHub, branch "sync") ---- */
+const SY=DATA.sync||null,TSK='lvcrm_ts',CATS=['done','skip','tpl','notes','var','ost','cmsg','manual'];
+const clone=o=>JSON.parse(JSON.stringify(o));
+const toM=s=>{const m={};CATS.forEach(c=>{m[c]=c==='manual'?Object.fromEntries((s.manual||[]).map(o=>[o.order,o])):{...(s[c]||{})}});return m};
+const canon=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
+let TS=(()=>{try{return JSON.parse(LS.getItem(TSK)||'null')}catch(e){return null}})(),PREV=clone(toM(S));
+if(!TS||typeof TS!=='object'){TS={};CATS.forEach(c=>Object.keys(PREV[c]).forEach(k=>TS[c+'|'+k]=1));LS.setItem(TSK,JSON.stringify(TS))}
+function stamp(){const cur=toM(S),now=Date.now();let ch=0;CATS.forEach(c=>{const a=PREV[c],b=cur[c];new Set([...Object.keys(a),...Object.keys(b)]).forEach(k=>{if(JSON.stringify(a[k])!==JSON.stringify(b[k])){TS[c+'|'+k]=now;ch=1}})});PREV=clone(cur);if(ch)LS.setItem(TSK,JSON.stringify(TS));return ch}
+const save=()=>{LS.setItem(KEY,JSON.stringify(S));if(stamp())syPush()};
+function syMerge(r){if(!r||!r.m)return 0;stamp();const cur=toM(S),rts=r.ts||{};let ch=0;
+ CATS.forEach(c=>{const L=cur[c],R=r.m[c]||{};new Set([...Object.keys(L),...Object.keys(R)]).forEach(k=>{const id=c+'|'+k,lt=TS[id]||0,rt=rts[id]||0;
+  if(rt>lt||(rt===lt&&!(k in L)&&(k in R))){if(JSON.stringify(L[k])!==JSON.stringify(R[k])){if(k in R)L[k]=R[k];else delete L[k];ch=1}TS[id]=Math.max(lt,rt)}})});
+ if(ch){const n={};CATS.forEach(c=>n[c]=c==='manual'?Object.values(cur.manual):cur[c]);S=loadS(n);LS.setItem(KEY,JSON.stringify(S));PREV=clone(toM(S))}
+ LS.setItem(TSK,JSON.stringify(TS));return ch}
+const u2b=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
+const b2u=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+let SK=null;const syKey=async()=>SK||(SK=await crypto.subtle.importKey('raw',b2u(SY.key),'AES-GCM',false,['encrypt','decrypt']));
+async function syEnc(o){const iv=crypto.getRandomValues(new Uint8Array(12)),ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await syKey(),new TextEncoder().encode(JSON.stringify(o))));const u=new Uint8Array(12+ct.length);u.set(iv);u.set(ct,12);return u2b(u)}
+async function syDec(b){const u=b2u(b.trim());return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.subarray(0,12)},await syKey(),u.subarray(12))))}
+const syApi=p=>'https://api.github.com/repos/'+SY.repo+p;
+const syH=()=>({Authorization:'Bearer '+SY.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'});
+async function syGet(){const r=await fetch(syApi('/contents/'+SY.path+'?ref='+SY.branch),{headers:syH(),cache:'no-store'});
+ if(r.status===404){const j=await r.json().catch(()=>({}));return{sha:null,data:null,noBranch:/ref/i.test(j.message||'')}}
+ if(!r.ok)throw new Error('GitHub '+r.status);const j=await r.json();return{sha:j.sha,data:await syDec(atob(j.content.replace(/\s/g,'')))}}
+async function syBranch(){const r=await fetch(syApi('/git/ref/heads/main'),{headers:syH(),cache:'no-store'});if(!r.ok)throw new Error('GitHub '+r.status);const j=await r.json();
+ const c=await fetch(syApi('/git/refs'),{method:'POST',headers:syH(),body:JSON.stringify({ref:'refs/heads/'+SY.branch,sha:j.object.sha})});if(!c.ok&&c.status!==422)throw new Error('GitHub '+c.status)}
+let syBusy=false,syAgain=false,syT=null,syLast=0,syErr='';
+function syPush(){if(!SY)return;clearTimeout(syT);syT=setTimeout(()=>syRun(),1200)}
+function syTxt(){return syErr?'⚠️ المزامنة واقفة ('+esc(syErr)+') — شغلك محفوظ على الجهاز ده وهيتزامن لما ترجع':syLast?'✓ متزامن مع كل أجهزتك · آخر مزامنة '+new Date(syLast).toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'}):'جاري المزامنة…'}
+function sySt(){const e=document.getElementById('systat');if(e)e.innerHTML=syTxt()}
+async function syRun(){if(!SY||!navigator.onLine)return;if(syBusy){syAgain=true;return}syBusy=true;const hadErr=!!syErr;
+ try{for(let a=0;a<4;a++){let g=await syGet();if(g.noBranch){await syBranch();g={sha:null,data:null}}
+   if(syMerge(g.data))sync();
+   if(g.data&&canon(toM(S))===canon(g.data.m))break;
+   const body={message:'sync',branch:SY.branch,content:btoa(await syEnc({v:1,m:toM(S),ts:TS}))};if(g.sha)body.sha=g.sha;
+   const p=await fetch(syApi('/contents/'+SY.path),{method:'PUT',headers:syH(),body:JSON.stringify(body)});
+   if(p.ok)break;if(p.status===409||p.status===422)continue;throw new Error('GitHub '+p.status)}
+  syLast=Date.now();syErr=''}catch(e){syErr=e.message||'خطأ';if(!hadErr)toast('المزامنة وقفت مؤقتًا — شغلك محفوظ على الجهاز')}
+ finally{syBusy=false;sySt();if(syAgain){syAgain=false;setTimeout(syRun,300)}}}
+if(SY){setTimeout(syRun,600);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-syLast>10000)syRun()});addEventListener('online',syRun);setInterval(()=>{if(!document.hidden)syRun()},60000)}
 const sv=(p,f,w)=>`<svg viewBox="0 0 24 24" fill="${f?'currentColor':'none'}" stroke="${f?'none':'currentColor'}" stroke-width="${w||1.9}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const IC={
  wa:sv('<path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1 2.7 11.6 11.6 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/>',1),
@@ -701,7 +740,7 @@ function vSettings(){
  <div class="card"><h3>نسخ احتياطي</h3><p class="desc">اللي اتبعت والملاحظات وعملاء الشات محفوظين على المتصفح ده بس. صدّر الملف لو هتنقل لجهاز تاني، وابعتهولي قبل ما تقول «حدّث».</p>
  <div class="acts"><button type="button" class="btn pri" onclick="exp()">تصدير</button><button type="button" class="btn" onclick="document.getElementById('f').click()">استيراد</button><input id="f" type="file" accept=".json,application/json" hidden onchange="imp(this)"></div></div>
  <div class="card"><h3>ثبّت اللوحة على الموبايل</h3><p class="desc" style="margin:0">آيفون: افتح الرابط من Safari ← زرار المشاركة ← «إضافة إلى الشاشة الرئيسية». أندرويد: من Chrome ← القائمة ⋮ ← «تثبيت التطبيق» أو «إضافة للشاشة الرئيسية». هتفتح بأيقونة ليفن زي أي تطبيق.</p></div>
- <div class="card"><h3>البيانات</h3><p class="desc" style="margin:0">آخر تحديث من Shopify: <b class="num">${fmt(DATA.generated)}</b> · <span class="num">${DATA.orders.length}</span> طلب · <span class="num">${DATA.carts.length}</span> سلة متروكة · <span class="num">${S.manual.length}</span> طلب من الشات</p></div>`}
+ <div class="card"><h3>البيانات</h3>${SY?`<p class="desc" id="systat" style="margin:0 0 var(--s2)">${syTxt()}</p>`:''}<p class="desc" style="margin:0">آخر تحديث من Shopify: <b class="num">${fmt(DATA.generated)}</b> · <span class="num">${DATA.orders.length}</span> طلب · <span class="num">${DATA.carts.length}</span> سلة متروكة · <span class="num">${S.manual.length}</span> طلب من الشات</p></div>`}
 function ensureTpl(k){if(!S.tpl[k])S.tpl[k]=[...DEF[k]]}
 function pvHtml(k,v){const t=TASKS.find(x=>x.type===k)||{id:'__',type:k,cust:'سارة أحمد',items:['CLARITY'],cart_url:'https://lev-n.com/cart'};return`<b>معاينة · ${esc(first(t.cust))}:</b>\n`+esc(msg(t,v))}
 function setVar(k,i,v){const p=document.getElementById('pv-'+k+'-'+i);if(p)p.innerHTML=pvHtml(k,v);ensureTpl(k);S.tpl[k][i]=v;if(JSON.stringify(S.tpl[k])===JSON.stringify(DEF[k]))delete S.tpl[k];save()}

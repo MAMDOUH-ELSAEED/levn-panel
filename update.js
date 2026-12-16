@@ -126,17 +126,20 @@ function merge(data, s) {
 (async () => {
   const data = seed ? JSON.parse(fs.readFileSync(process.argv[3], 'utf8')) : dec(fs.readFileSync('data.enc', 'utf8').trim());
   const before = hash({ o: data.orders, c: data.carts, p: data.products });
+  if (!data.syncKey) data.syncKey = crypto.randomBytes(32).toString('base64');
+  const TOK = process.env.PANEL_SYNC_TOKEN || '', REPO = process.env.GITHUB_REPOSITORY || 'MAMDOUH-ELSAEED/levn-panel';
   let res = { added: 0, updated: 0 };
   if (!seed) res = merge(data, await shopify());
   const tpl = fs.readFileSync('panel.html', 'utf8'), login = fs.readFileSync('login_template.html', 'utf8');
   const today = cairo(new Date().toISOString());
-  const sig = hash({ o: data.orders, c: data.carts, p: data.products, t: hash(tpl + login), d: today });
+  const sig = hash({ o: data.orders, c: data.carts, p: data.products, t: hash(tpl + login), d: today, k: hash(TOK + data.syncKey) });
   console.log(`orders ${data.orders.length} · carts ${data.carts.length} · added ${res.added} · updated ${res.updated}`);
   if (!seed && sig === data.sig && fs.existsSync('index.html')) { console.log('no change'); return; }
   data.generated = today; data.sig = sig;
   fs.writeFileSync('data.enc', enc(data) + '\n');
   if (before === hash({ o: data.orders, c: data.carts, p: data.products }) && !seed) console.log('rebuild (template/date)');
   const pub = { generated: data.generated, products: data.products, orders: data.orders.filter(o => !o.cancelled), carts: data.carts };
+  if (TOK) pub.sync = { repo: REPO, branch: 'sync', path: 'state.enc', token: TOK, key: data.syncKey };
   fs.writeFileSync('index.src.html', tpl.replace('__DATA__', () => JSON.stringify(pub)));
   const args = ['--yes', 'staticrypt@3', 'index.src.html', '-p', PW, '--short', '-d', 'out', '--salt', SALT,
     '-t', 'login_template.html', '--template-title', 'ليفن — دخول', '--template-instructions', 'ادخل الباسورد',
